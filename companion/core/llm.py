@@ -17,7 +17,12 @@ def chat(
     payload = {
         "model": model,
         "stream": False,
-        "options": {"num_predict": max_tokens},
+        "options": {
+            "num_predict": max_tokens,
+            "temperature": 0.9,
+            "top_p": 0.9,
+            "repeat_penalty": 1.3,  # penaliza repetir las mismas frases
+        },
         "messages": [{"role": "system", "content": system}] + messages,
     }
     response = requests.post(OLLAMA_URL, json=payload, timeout=120)

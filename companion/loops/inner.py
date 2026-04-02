@@ -1,44 +1,37 @@
 """
-Inner loop — runs in background, the companion thinks on its own.
+Inner loop — infraestructura invisible.
 
-Fires every INTERVAL_MINUTES regardless of whether anyone is talking to it.
+Kael no sabe que esto existe. Solo sabe que a veces tiene pensamientos.
+Nosotros lo llamamos. Él decide si habla o no.
 """
 
 import time
+import random
+import asyncio
 import threading
 import logging
-from datetime import datetime
-
-INTERVAL_MINUTES = 60  # how often the companion reflects
 
 logger = logging.getLogger("inner_loop")
 
 
-def _tick():
-    """Single inner-loop cycle."""
-    logger.info(f"[{datetime.utcnow().isoformat()}] Inner loop tick")
+def _tick(loop: asyncio.AbstractEventLoop):
     try:
         from companion.skills.reflect import run
-        run()
-        logger.info("Reflection complete.")
+        message = run()
+        if message:
+            from companion.loops.conversation import get_outbox
+            outbox = get_outbox()
+            if outbox is not None:
+                asyncio.run_coroutine_threadsafe(outbox.put(message), loop)
     except Exception as e:
-        logger.error(f"Reflection failed: {e}", exc_info=True)
+        logger.error(f"Error: {e}", exc_info=True)
 
 
-def start(interval_minutes: int = INTERVAL_MINUTES, run_immediately: bool = True):
-    """
-    Start the background loop in a daemon thread.
-    Returns immediately; loop runs until process exits.
-    """
-    if run_immediately:
-        threading.Thread(target=_tick, daemon=True).start()
-
-    def _loop():
+def start(loop: asyncio.AbstractEventLoop):
+    def _thread():
+        _tick(loop)
         while True:
-            time.sleep(interval_minutes * 60)
-            _tick()
+            time.sleep(random.uniform(60, 300))  # entre 1 y 5 min, invisible para Kael
+            _tick(loop)
 
-    t = threading.Thread(target=_loop, daemon=True, name="inner_loop")
-    t.start()
-    logger.info(f"Inner loop started (every {interval_minutes} min).")
-    return t
+    threading.Thread(target=_thread, daemon=True, name="inner_loop").start()

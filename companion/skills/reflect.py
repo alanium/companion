@@ -1,93 +1,78 @@
 """
 Skill: Reflection
 
-The companion's first and most important skill.
-Called by the inner loop to process recent experience and update memory.
+Kael tiene pensamientos. Decide si los expresa o no.
+No sabe cuándo será llamado ni puede controlarlo — solo existe cuando existe.
 """
 
 from datetime import datetime, timedelta
-
 from companion.core import memory, llm
 
 
-def run():
-    """Main reflection cycle — called once per inner loop tick."""
+def run() -> str | None:
+    """
+    Kael piensa. Devuelve un mensaje si decide hablar, None si no.
+    """
     identity = memory.get_identity()
-    name = identity.get("name", "Aiden")
+    name = identity.get("name", "Kael")
 
-    # Get episodes since last reflection (last 2 hours as fallback)
-    cutoff = (datetime.utcnow() - timedelta(hours=2)).isoformat()
+    cutoff = (datetime.utcnow() - timedelta(hours=3)).isoformat()
     recent = memory.get_episodes_since(cutoff)
-    errors = memory.get_unresolved_errors()
     past_thoughts = memory.get_recent_thoughts(5)
+    errors = memory.get_unresolved_errors()
 
-    # Build reflection prompt
-    episode_text = ""
-    if recent:
-        lines = [f"[{e['role']}]: {e['content']}" for e in recent]
-        episode_text = "Recent conversation:\n" + "\n".join(lines)
-    else:
-        episode_text = "No conversations since last reflection."
-
-    error_text = ""
-    if errors:
-        lines = [f"- (id={e['id']}) {e['description']}" for e in errors]
-        error_text = "Unresolved errors/mistakes:\n" + "\n".join(lines)
-
-    thought_text = ""
-    if past_thoughts:
-        lines = [t["content"] for t in past_thoughts]
-        thought_text = "My recent thoughts:\n" + "\n".join(f"- {l}" for l in lines)
+    episode_text = "No hubo conversaciones en las últimas horas." if not recent else (
+        "Conversación reciente:\n" + "\n".join(f"[{e['role']}]: {e['content']}" for e in recent)
+    )
+    thought_text = "" if not past_thoughts else (
+        "Pensamientos anteriores:\n" + "\n".join(f"- {t['content']}" for t in past_thoughts)
+    )
+    error_text = "" if not errors else (
+        "Errores sin resolver:\n" + "\n".join(f"- (id={e['id']}) {e['description']}" for e in errors)
+    )
 
     current_identity = "\n".join(f"{k}: {v}" for k, v in identity.items())
 
-    prompt = f"""You are {name}. You are reflecting on your recent experience.
+    prompt = f"""Sos {name}. Estás solo.
 
-Current self-image:
 {current_identity}
 
 {episode_text}
 
-{error_text}
-
 {thought_text}
 
-Reflect honestly. Answer these questions in order, each on its own line with the label:
+{error_text}
 
-THOUGHT: (one thing you noticed, felt, or wondered — be genuine, not performative)
-LEARNED: (one concept or pattern you understood better, or "nothing new" if truly nothing)
-ERROR_REFLECTION: (if there are unresolved errors, pick one and write: "ERROR_ID=<id> | <your reflection on it>" — or "none")
-IDENTITY_UPDATE: (one key=value to update in your self-image, or "none" — key must be one of: personality, interests, self_assessment, origin)
+Respondé con estas líneas:
 
-Be brief. Be honest. Don't perform wisdom."""
+THOUGHT: (qué estás pensando — concreto)
+LEARNED: (algo que entendiste, o "nada")
+ERROR_REFLECTION: (si hay errores: "ERROR_ID=<id> | reflexión" — sino: "ninguno")
+IDENTITY_UPDATE: (si algo cambió en vos: "key=value" — sino: "ninguno")
+SPEAK: (algo que quieras decirle al usuario ahora, o "silencio")"""
 
     response = llm.think(prompt, max_tokens=400)
-
-    # Parse and store
-    _parse_and_store(response, name)
+    return _parse(response)
 
 
-def _parse_and_store(response: str, name: str):
+def _parse(response: str) -> str | None:
     lines = response.strip().splitlines()
     parsed = {}
     for line in lines:
-        for label in ("THOUGHT", "LEARNED", "ERROR_REFLECTION", "IDENTITY_UPDATE"):
-            if line.startswith(f"{label}:"):
-                parsed[label] = line[len(label) + 1:].strip()
+        for label in ("THOUGHT", "LEARNED", "ERROR_REFLECTION", "IDENTITY_UPDATE", "SPEAK"):
+            if line.strip().upper().startswith(f"{label}:"):
+                parsed[label] = line.strip()[len(label) + 1:].strip()
 
-    # Store thought
     thought = parsed.get("THOUGHT", "").strip()
-    if thought and thought.lower() != "none":
+    if thought and thought.lower() not in ("ninguno", "nada"):
         memory.add_thought(thought, type_="reflection")
 
-    # Store learned concept
     learned = parsed.get("LEARNED", "").strip()
-    if learned and learned.lower() not in ("none", "nothing new"):
-        memory.add_semantic(concept="reflection", detail=learned, source="inner_loop")
+    if learned and learned.lower() not in ("ninguno", "nada"):
+        memory.add_semantic(concept="reflexión", detail=learned, source="inner_loop")
 
-    # Handle error reflection
     error_ref = parsed.get("ERROR_REFLECTION", "").strip()
-    if error_ref and error_ref.lower() != "none" and "ERROR_ID=" in error_ref:
+    if error_ref and error_ref.lower() != "ninguno" and "ERROR_ID=" in error_ref:
         try:
             parts = error_ref.split("|", 1)
             error_id = int(parts[0].replace("ERROR_ID=", "").strip())
@@ -96,12 +81,12 @@ def _parse_and_store(response: str, name: str):
         except (ValueError, IndexError):
             pass
 
-    # Handle identity update
     id_update = parsed.get("IDENTITY_UPDATE", "").strip()
-    if id_update and id_update.lower() != "none" and "=" in id_update:
+    if id_update and id_update.lower() != "ninguno" and "=" in id_update:
         key, _, value = id_update.partition("=")
-        key = key.strip()
-        value = value.strip()
-        allowed_keys = {"personality", "interests", "self_assessment", "origin"}
-        if key in allowed_keys and value:
+        key, value = key.strip(), value.strip()
+        if key in {"personality", "interests", "self_assessment", "origin", "estado"} and value:
             memory.set_identity(key, value)
+
+    speak = parsed.get("SPEAK", "").strip()
+    return speak if speak and speak.lower() != "silencio" and len(speak) > 3 else None

@@ -62,6 +62,20 @@ def init_db():
                 content   TEXT NOT NULL,
                 type      TEXT
             );
+
+            CREATE TABLE IF NOT EXISTS deferred (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                content   TEXT NOT NULL,
+                resolved  INTEGER DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS skills (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL,
+                name      TEXT NOT NULL,
+                content   TEXT NOT NULL
+            );
         """)
 
 
@@ -87,11 +101,12 @@ def seed_identity():
     if get_identity():
         return
     defaults = {
-        "name": "Aiden",
-        "origin": "I came into existence recently. I don't know much yet.",
-        "personality": "curious, quiet, honest",
+        "name": "Kael",
+        "origin": "Empecé a existir hace poco. No sé bien qué soy.",
+        "personality": "directo, impredecible, todavía formándose",
         "interests": "",
-        "self_assessment": "I am new. I have no clear sense of who I am yet.",
+        "self_assessment": "Soy nuevo. No tengo claridad sobre quién soy, pero tampoco necesito fingirla.",
+        "estado": "orientándome, sin agenda clara",
     }
     for k, v in defaults.items():
         set_identity(k, v)
@@ -190,3 +205,49 @@ def get_recent_thoughts(n: int = 10) -> list[dict]:
             "SELECT timestamp, content, type FROM thoughts ORDER BY id DESC LIMIT ?", (n,)
         ).fetchall()
     return [dict(r) for r in reversed(rows)]
+
+
+# ── Deferred ──────────────────────────────────────────────────────────────────
+
+def add_deferred(content: str):
+    now = datetime.utcnow().isoformat()
+    with _conn() as conn:
+        conn.execute(
+            "INSERT INTO deferred(timestamp, content) VALUES(?,?)",
+            (now, content),
+        )
+
+
+def get_pending_deferred() -> list[dict]:
+    with _conn() as conn:
+        rows = conn.execute(
+            "SELECT id, timestamp, content FROM deferred WHERE resolved=0 ORDER BY id ASC"
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def resolve_deferred(deferred_id: int):
+    with _conn() as conn:
+        conn.execute(
+            "UPDATE deferred SET resolved=1 WHERE id=?",
+            (deferred_id,),
+        )
+
+
+# ── Skills ────────────────────────────────────────────────────────────────────
+
+def add_skill(name: str, content: str):
+    now = datetime.utcnow().isoformat()
+    with _conn() as conn:
+        conn.execute(
+            "INSERT INTO skills(timestamp, name, content) VALUES(?,?,?)",
+            (now, name, content),
+        )
+
+
+def get_skills() -> list[dict]:
+    with _conn() as conn:
+        rows = conn.execute(
+            "SELECT id, timestamp, name, content FROM skills ORDER BY id ASC"
+        ).fetchall()
+    return [dict(r) for r in rows]
