@@ -70,7 +70,7 @@ async def run(user_queue: asyncio.Queue, speak_queue: asyncio.Queue):
 
         ctx = build_context(
             pending_user_messages=pending,
-            waiting_for_response=waiting_for_response,
+            spoke_without_response=1 if waiting_for_response else 0,
         )
         pending = []
 
