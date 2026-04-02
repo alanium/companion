@@ -31,7 +31,15 @@ async def _main():
     name = identity.get("name", "Kael")
 
     def show(text: str, sender: str = "kael"):
+        from datetime import datetime
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
         if sender == "kael":
+            channel = "voice"
+            if isinstance(text, dict):
+                channel = text.get("channel", "voice")
+                text = text.get("text", "")
+
             # Check for self-updates in speak content
             import re
             UPDATE_PATTERN = re.compile(r'\[?UPDATE:\s*(\w+)\s*=\s*([^\]\n]+)\]?', re.IGNORECASE)
@@ -46,14 +54,23 @@ async def _main():
                         name = value.strip()
             clean = UPDATE_PATTERN.sub("", text).strip()
 
-            from datetime import datetime
             n = get_identity().get("name", "Kael")
-            ts = datetime.now().strftime("%H:%M")
-            print_formatted_text(HTML(f"\n<b><ansicyan>{n}</ansicyan></b> <ansibrightblack>{ts}</ansibrightblack>"))
+
+            if channel == "head":
+                print_formatted_text(HTML(f"\n<b><ansimagenta>{n} [cabeza]</ansimagenta></b> <ansibrightblack>{ts}</ansibrightblack>"))
+            elif channel == "thought":
+                print_formatted_text(HTML(f"\n<b><ansiyellow>{n} [pensamiento]</ansiyellow></b> <ansibrightblack>{ts}</ansibrightblack>"))
+            else:
+                print_formatted_text(HTML(f"\n<b><ansicyan>{n} [voz]</ansicyan></b> <ansibrightblack>{ts}</ansibrightblack>"))
+
             safe = clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            print_formatted_text(HTML(f"{safe}\n"))
+            if channel == "thought":
+                print_formatted_text(HTML(f"<ansibrightblack><i>{safe}</i></ansibrightblack>\n"))
+            else:
+                print_formatted_text(HTML(f"{safe}\n"))
         else:
-            print_formatted_text(HTML(f"<ansibrightblack>{text}</ansibrightblack>"))
+            safe = str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            print_formatted_text(HTML(f"<ansibrightblack>[{ts}] {safe}</ansibrightblack>"))
 
     async def display_loop():
         while True:

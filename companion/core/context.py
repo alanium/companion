@@ -13,7 +13,11 @@ from .memory import (
 )
 
 
-def build(pending_user_messages: list[str] = None, spoke_without_response: int = 0) -> str:
+def build(
+    pending_user_messages: list[str] = None,
+    spoke_without_response: int = 0,
+    waiting_for_response: bool = False,
+) -> str:
     """
     Construye el contexto completo para Kael.
     pending_user_messages: mensajes del usuario que llegaron y Kael aún no procesó.
@@ -75,8 +79,9 @@ def build(pending_user_messages: list[str] = None, spoke_without_response: int =
             ep_lines.append(f"  [{ep['timestamp'][:16]}] {role}: {ep['content']}")
         sections.append("\n".join(ep_lines))
 
-    # 6. Pensamientos recientes (últimos 5)
-    thoughts = get_recent_thoughts(5)
+    # 6. Pensamientos recientes
+    # Si no hay mensajes nuevos del usuario, no los inyectamos para evitar rumiación.
+    thoughts = get_recent_thoughts(3) if pending_user_messages else []
     if thoughts:
         th_lines = ["PENSAMIENTOS RECIENTES:"]
         for t in thoughts:
@@ -89,6 +94,15 @@ def build(pending_user_messages: list[str] = None, spoke_without_response: int =
         for m in pending_user_messages:
             msg_lines.append(f"  vos: {m}")
         sections.append("\n".join(msg_lines))
+    else:
+        sections.append(
+            "ESTADO: no hay mensaje nuevo del usuario. "
+            "Si emitís HEAD/THINK, que sea breve, concreto y sin hablar del usuario."
+        )
+
+    # Compat: si llega el flag booleano del loop, mapearlo a contador mínimo.
+    if waiting_for_response and spoke_without_response < 1:
+        spoke_without_response = 1
 
     # 8. Estado del diálogo — para que Kael sepa si está hablando demasiado
     if spoke_without_response >= 2:

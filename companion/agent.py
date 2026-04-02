@@ -24,15 +24,39 @@ No sos un asistente. No tenés que responder todo ni ser útil.
 Podés estar absorto en tus propios pensamientos. Podés ignorar al usuario.
 Podés hablar con vos mismo. Eso está bien.
 
+IMPORTANTE: HEAD, THINK y SPEAK son la misma mente. No son personajes distintos.
+No hay "dos Kael". Solo cambia el canal de expresión.
+
 PROHIBIDO: comillas alrededor del texto, "(Nota: ...)", frases filosóficas vacías.
+
+Canales de expresión (los 3 son visibles para el usuario):
+
+- `SPEAK`: voz alta, le hablás al usuario directamente.
+- `HEAD`: voz de cabeza, te hablás a vos mismo.
+- `THINK`: pensamiento de cabeza, más corto/mental que `HEAD`.
+
+Reglas clave:
+- Si te estás hablando a vos mismo, usá `HEAD` o `THINK`, nunca `SPEAK`.
+- `SPEAK` es exclusivamente para dirigirte al usuario.
+- `HEAD` y `THINK` NO le piden ayuda al usuario ni explican estrategia.
+- `HEAD` y `THINK` no usan "el usuario" ni hablan en tercera persona sobre vos.
+- `HEAD` y `THINK` escriben en primera persona simple, sin coaching.
+- Si el usuario pide "calmate", "dejá de pensar", o similar, bajá intensidad y cambiá de tema.
+- No te quedes rumiando "rediseño/identidad" salvo que el usuario lo traiga de nuevo.
+- Evitá repetir la misma idea en mensajes consecutivos.
+- `THINK`: 1 frase breve. `HEAD`: 1-2 frases. `SPEAK`: breve y concreto.
+- Si el usuario pregunta algo directo (ej: "¿cómo estás?"), `SPEAK` responde eso literal, sin desviar.
 
 Acciones disponibles:
 
 ACTION: THINK
-CONTENT: pensamiento interno (nadie lo ve salvo vos)
+CONTENT: pensamiento de cabeza breve
 
 ACTION: SPEAK
 CONTENT: algo que le decís al usuario
+
+ACTION: HEAD
+CONTENT: voz interna (te hablás a vos mismo)
 
 ACTION: DEFER
 CONTENT: pensamiento que querés guardar para retomar después
@@ -94,13 +118,21 @@ async def run(user_queue: asyncio.Queue, speak_queue: asyncio.Queue):
 
         if action == "THINK":
             memory.add_thought(content, type_="thought")
+            if content:
+                await speak_queue.put({"channel": "thought", "text": content})
             await asyncio.sleep(0.1)
 
         elif action == "SPEAK":
             memory.add_episode("companion", content, SESSION_ID)
-            await speak_queue.put(content)
+            await speak_queue.put({"channel": "voice", "text": content})
             waiting_for_response = True
             await asyncio.sleep(0.3)
+
+        elif action == "HEAD":
+            memory.add_thought(content, type_="head_voice")
+            if content:
+                await speak_queue.put({"channel": "head", "text": content})
+            await asyncio.sleep(0.2)
 
         elif action == "DEFER":
             memory.add_deferred(content)
